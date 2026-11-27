@@ -1,153 +1,205 @@
 # Temporal Deep Learning for Crop Yield Prediction
 
-A B.Tech Computer Science project exploring crop-yield prediction from historical agricultural statistics and environmental observations. It compares a temporal Long Short-Term Memory (LSTM) model with a Ridge Regression baseline, using chronological evaluation to reduce temporal leakage.
+An academic machine-learning project that explores **annual crop-yield prediction for India** by combining historical FAOSTAT yield records with environmental variables retrieved from NASA POWER. The main notebook trains an LSTM sequence model and compares it with a Ridge Regression baseline using a chronological train/test split.
 
-> **Research note:** This is an academic experiment, not a production forecasting service. Annual national-level data provides a limited number of temporal samples, so model metrics should be interpreted cautiously.
+> **Project status:** Research/learning prototype. The repository contains the notebook, reusable Python helpers, and a live-data retrieval workflow. It does not currently contain committed raw datasets, trained model files, prediction outputs, or recorded evaluation results. Treat outputs as experimental, not as operational agricultural forecasts.
 
-## Project Goals
+## Problem Statement
 
-- Combine crop-yield records with environmental variables.
-- Prepare cleaned, chronological feature sequences.
-- Evaluate an LSTM against a simpler Ridge Regression baseline.
-- Save model outputs, predictions, and evaluation figures for review.
+Crop yield is influenced by environmental conditions that vary over time. This project investigates whether a short history of annual environmental observations, together with crop identity, can help estimate the following year's yield.
 
-## Data Sources
+The current notebook focuses on three crops in India:
 
-- **FAOSTAT:** historical crop production and yield statistics.
-- **NASA POWER:** environmental variables including air temperature (T2M), corrected precipitation (PRECTOTCORR), relative humidity (RH2M), and solar radiation (ALLSKY_SFC_SW_DWN).
-- **MODIS NDVI / Google Earth Engine:** optional extension described as future work, not a required input to the current workflow.
+- Wheat
+- Rice
+- Maize
 
-Always record the exact download date, filters, units, and source metadata when reproducing an experiment.
+The target is yield expressed in **tonnes per hectare**. This is a national-level exploratory experiment, not a district-level or farm-level forecasting system.
 
-## Workflow
+## Data Sources and Provenance
 
-1. Retrieve agricultural and environmental data.
-2. Clean missing or invalid observations.
-3. Encode crop categories and scale numerical features.
-4. Construct consecutive five-year sequences.
-5. Split training and test data chronologically.
-6. Train an LSTM with regularization and early stopping.
-7. Train a Ridge Regression baseline.
-8. Inverse-transform predictions and evaluate MAE, RMSE, and R².
-9. Save models, predictions, and figures.
+The notebook retrieves data at runtime rather than reading a committed dataset.
 
-## Architecture
+| Source | Data used | How it is used |
+| --- | --- | --- |
+| [FAOSTAT – Crops and livestock products](https://www.fao.org/faostat/en/#data/QCL) | India crop-yield records for Wheat, Rice, and Maize | Filters the normalized production CSV to India and yield elements; converts values labelled hg/ha to tonnes/ha |
+| [NASA POWER](https://power.larc.nasa.gov/) | Daily point data for T2M, PRECTOTCORR, RH2M, and ALLSKY_SFC_SW_DWN | Requests data from the NASA POWER daily point API at latitude 22.9734, longitude 78.6569, then aggregates it by year |
 
-```text
-FAOSTAT yield data + NASA POWER variables
-                  |
-                  v
-             Data cleaning
-                  |
-                  v
-          Feature engineering
-                  |
-                  v
-        Five-year time sequences
-                  |
-           +------+------+
-           |             |
-           v             v
-          LSTM      Ridge baseline
-           |             |
-           +------+------+
-                  |
-                  v
-       Metrics, predictions, figures
-```
+**Important provenance details**
 
-## Screenshots and Results
+- The notebook downloads the FAOSTAT normalized production archive from the FAO bulk-download endpoint: `https://bulks-faostat.fao.org/production/Production_Crops_Livestock_E_All_Data_(Normalized).zip`.
+- NASA POWER requests use the `AG` community and the daily point endpoint: `https://power.larc.nasa.gov/api/temporal/daily/point`.
+- Annual NASA POWER features are calculated as the mean of daily T2M, mean of daily RH2M, sum of daily PRECTOTCORR, and mean of daily ALLSKY_SFC_SW_DWN.
+- The current notebook uses one fixed coordinate pair for the environmental series. It does **not** use district-specific or crop-field-specific weather observations.
+- Exact download timestamps, source file version, query response archive, and a fixed study-period statement are not recorded in the repository. The year range is derived at runtime from the available FAOSTAT records.
+- The repository's `data/raw/` and `data/processed/` directories contain only `.gitkeep` placeholders. No raw data files are committed.
 
-Add genuine experiment outputs to `docs/screenshots/` or `results/figures/` and link them here once generated. Useful captures include:
+For reproducible research, retain the downloaded source files and record retrieval dates, units, filters, coordinates, and API parameters with each experiment.
 
-- Actual-vs-predicted yield plot
-- Model comparison (MAE / RMSE / R²)
-- Training and validation loss
-- A sample of the cleaned feature table
+## Methodology
 
-Do not add placeholder metrics. Report the dataset period, test split, units, and baseline alongside any results.
+The main workflow is implemented in `Temporal_Crop_Yield_Prediction_Real_Data.ipynb`.
+
+1. Download and extract the FAOSTAT normalized production archive.
+2. Filter India records for Wheat, Rice, and Maize and retain yield observations.
+3. Convert FAOSTAT values labelled hg/ha to tonnes/ha; retain the source unit in the intermediate table.
+4. Request daily NASA POWER environmental variables for each year represented in the crop-yield data.
+5. Aggregate daily environmental observations to annual features and merge them with crop-yield records by year.
+6. Build chronological sequences separately for each crop. The notebook uses a **three-year input window** and predicts the yield for the following year. Sequences with non-consecutive years are skipped.
+7. One-hot encode crop identity and append it to each timestep's environmental features.
+8. Split samples chronologically, fit feature and target standardization on the training data, and transform the test data using those training-fitted scalers.
+9. Train an LSTM and a Ridge Regression baseline, evaluate both, and save a prediction CSV and an actual-versus-predicted plot.
+
+The reusable helper in `src/feature_engineering.py` defaults to a five-year sequence length, but the current main notebook explicitly sets `WINDOW=3`. The notebook is the source of truth for the active experiment configuration.
+
+## Model Architecture
+
+### LSTM sequence model
+
+The notebook constructs a Keras Sequential model with:
+
+- Input shape: sequence length × feature count (three timesteps in the notebook; four environmental features plus crop one-hot features).
+- LSTM layer with 16 units, 0.10 dropout, and L2 kernel regularization (`1e-4`).
+- Dense layer with 8 units and ReLU activation, also using L2 regularization (`1e-4`).
+- Dropout layer with rate 0.10.
+- Dense output layer with one value for the yield estimate.
+
+Training uses the Adam optimizer (learning rate `3e-4`, clip norm 1.0), Huber loss, early stopping, and learning-rate reduction on plateau. The notebook configures up to 300 epochs and disables training-data shuffling.
+
+### Baseline
+
+A Ridge Regression model (`alpha=10.0`) is trained on flattened temporal feature sequences. It provides a simpler comparison point for the LSTM.
+
+The notebook selects the model with the lower test MAE for the final actual-versus-predicted plot. This model-selection step does not, by itself, establish that either model generalizes well.
+
+## Evaluation
+
+The notebook calculates the following metrics for both models on the chronological test split:
+
+- **MAE** — mean absolute error, in tonnes per hectare.
+- **RMSE** — root mean squared error, in tonnes per hectare.
+- **R²** — coefficient of determination; a negative value means the model performed worse than predicting the test-set mean.
+
+**Numerical results are not documented yet.** The committed notebook has no saved execution outputs, and `results/predictions/` and `results/figures/` contain only placeholders. Run the notebook to generate metrics and artifacts before adding performance claims here. When reporting results, include the test years, sample count, target units, and both LSTM and Ridge scores.
+
+## Technology Stack
+
+- Python
+- NumPy and pandas for data processing
+- Requests for FAOSTAT and NASA POWER data retrieval
+- scikit-learn for scaling, Ridge Regression, and evaluation metrics
+- TensorFlow / Keras for the LSTM
+- Matplotlib for plotting
+- Jupyter Notebook / Google Colab for execution
+
+Dependency ranges are listed in [requirements.txt](requirements.txt).
 
 ## Repository Structure
 
 ```text
-.
-├── Temporal_Crop_Yield_Prediction_Real_Data.ipynb
+Temporal-Deep-Learning-Crop-Yield-Prediction/
+├── Temporal_Crop_Yield_Prediction_Real_Data.ipynb  # Main end-to-end notebook
 ├── requirements.txt
-├── nasa_power_environment.py
+├── nasa_power_environment.py                       # Standalone NASA POWER downloader
 ├── src/
-│   ├── preprocessing.py
-│   ├── feature_engineering.py
-│   ├── train_model.py
-│   └── evaluate_model.py
+│   ├── __init__.py
+│   ├── preprocessing.py                             # Cleaning and scaling helpers
+│   ├── feature_engineering.py                       # Consecutive-year sequence helper
+│   ├── nasa_power_environment.py                    # NASA POWER retrieval helpers
+│   ├── train_model.py                               # LSTM and Ridge training helpers
+│   └── evaluate_model.py                            # Metrics and prediction export helpers
 ├── data/
-│   ├── raw/
-│   └── processed/
-├── models/
+│   ├── raw/                                         # Downloaded data (not committed)
+│   └── processed/                                   # Processed data (not committed)
+├── models/                                          # Saved models (not committed)
 ├── results/
-│   ├── predictions/
-│   └── figures/
+│   ├── predictions/                                 # Generated prediction files
+│   └── figures/                                     # Generated plots
 └── docs/
-    └── project_report.md
+    └── project_report.md                            # Project report outline
 ```
 
-## Run in Google Colab
+## Getting Started
 
-**Notebook:** [Open the project notebook in Google Colab](https://colab.research.google.com/github/Naveen022004/Temporal-Deep-Learning-Crop-Yield-Prediction/blob/main/Temporal_Crop_Yield_Prediction_Real_Data.ipynb)
-
-1. Open the notebook using the link above.
-2. In Colab, choose **Runtime → Run all**.
-3. Follow any prompts for data retrieval or file access.
-4. Review generated predictions, metrics, and figures in the notebook output.
-
-## Run Locally
-
-**Requirements:** Python 3.10+ and pip. TensorFlow compatibility depends on your Python and operating-system versions.
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Naveen022004/Temporal-Deep-Learning-Crop-Yield-Prediction.git
 cd Temporal-Deep-Learning-Crop-Yield-Prediction
-
-python -m venv .venv
 ```
 
-Activate the environment:
+### 2. Create and activate a virtual environment
 
 **Windows PowerShell**
+
 ```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
 **macOS / Linux**
+
 ```bash
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Install dependencies:
+### 3. Install dependencies
+
+Use a Python version compatible with the TensorFlow release available for your operating system.
 
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Then open `Temporal_Crop_Yield_Prediction_Real_Data.ipynb` in Jupyter or VS Code and run the notebook cells in order. If TensorFlow cannot be installed for your Python version, use the Colab notebook with a compatible runtime.
+### 4. Run the main experiment
 
-## Evaluation Metrics
+Start Jupyter:
 
-- **MAE:** mean absolute prediction error, in the target's units.
-- **RMSE:** gives greater weight to larger errors.
-- **R²:** compares model performance with predicting the target mean; a negative value indicates worse performance than that baseline on the evaluated split.
+```bash
+jupyter notebook
+```
 
-## Current Demo
+Open `Temporal_Crop_Yield_Prediction_Real_Data.ipynb` and run the cells in order. The notebook downloads the required FAOSTAT and NASA POWER data during execution, so an internet connection is required. Review the generated metric output and files under `results/`.
 
-The reproducible demonstration is the linked Colab notebook. A hosted interactive web demo is not currently documented.
+### Optional: download NASA POWER data separately
+
+The standalone downloader uses its own default year range (2000–2024) and the same fixed coordinate pair. Run:
+
+```bash
+python nasa_power_environment.py
+```
+
+It writes `nasa_power_environmental_data.csv` in the repository root. This standalone output is not automatically substituted into the notebook's end-to-end workflow.
+
+## Run in Google Colab
+
+[Open the main notebook in Google Colab](https://colab.research.google.com/github/Naveen022004/Temporal-Deep-Learning-Crop-Yield-Prediction/blob/main/Temporal_Crop_Yield_Prediction_Real_Data.ipynb)
+
+Because the notebook's dependency-install cell expects `requirements.txt` to be present in the working directory, first add and run this setup cell **before** the existing `pip install -r requirements.txt` cell:
+
+```python
+!git clone https://github.com/Naveen022004/Temporal-Deep-Learning-Crop-Yield-Prediction.git
+%cd Temporal-Deep-Learning-Crop-Yield-Prediction
+```
+
+Then run the existing dependency-install cell and execute the remaining notebook cells from top to bottom. The workflow needs internet access to retrieve FAOSTAT and NASA POWER data. Colab runtime storage is temporary; download or save any outputs you want to keep.
+
+## Limitations and Current Status
+
+- The dataset is national-level and combines crop yields with environmental data from a single fixed coordinate, which may not represent conditions across India.
+- The number of annual samples is limited; the notebook stops if too few temporal samples are available.
+- The model is an exploratory baseline and has not been documented as externally validated or suitable for operational decisions.
+- Raw data, exact retrieval metadata, notebook execution outputs, and numerical model results are not committed.
+- A hosted web application, live forecasting service, and deployment URL are not documented.
 
 ## Future Improvements
 
-- Add district-level and seasonal observations where available.
-- Include soil, irrigation, and crop-management features.
-- Evaluate GRU, Random Forest, and gradient-boosting baselines.
-- Expand validation across regions and time periods.
-- Track experiments and data versions for reproducibility.
+- Preserve raw downloads and record data versions, retrieval dates, units, and API parameters.
+- Evaluate geographically representative environmental data and finer spatial/seasonal yield records.
+- Add robust validation across years and regions, and compare against additional baselines.
+- Commit reproducible experiment summaries and genuine plots after validating the pipeline.
 
 ## Author
 
