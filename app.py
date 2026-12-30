@@ -52,15 +52,13 @@ st.markdown(
 )
 
 @st.cache_data(show_spinner=False, ttl=24 * 60 * 60)
-def cached_yields(data_version: int = 2):
+def cached_yields(data_version: int = 3):
     # Bump this cache key when yield normalization logic changes.
     return load_faostat_yields()
 
 @st.cache_data(show_spinner=False, ttl=7 * 24 * 60 * 60)
-def cached_weather(start_year: int, end_year: int, latitude: float, longitude: float):
-    return download_environmental_data(
-        start_year, end_year, latitude=latitude, longitude=longitude
-    )
+def cached_weather(start_year: int, end_year: int):
+    return download_india_multiregion_environmental_data(start_year, end_year)
 
 @st.cache_data(show_spinner=False)
 def cached_merge(yields: pd.DataFrame, weather: pd.DataFrame):
@@ -71,23 +69,29 @@ with st.sidebar:
     st.caption("The app retrieves public FAOSTAT and NASA POWER data.")
     start_year = st.number_input("NASA POWER start year", min_value=1981, max_value=2025, value=2000)
     end_year = st.number_input("NASA POWER end year", min_value=int(start_year), max_value=2025, value=2024)
-    latitude = st.number_input("Latitude", min_value=-90.0, max_value=90.0, value=22.9734, format="%.4f")
-    longitude = st.number_input("Longitude", min_value=-180.0, max_value=180.0, value=78.6569, format="%.4f")
     load_clicked = st.button("Load / refresh real data", type="primary", use_container_width=True)
     st.divider()
-    st.caption("Default coordinates match the research notebook. Change them to explore another point; this does not make the yield records location-specific.")
+    st.caption("Weather inputs use an equally weighted multi-region sample across India, not one central coordinate. The sample is an exploratory proxy, not an area-weighted national climate estimate or crop-specific weather dataset.")
+    with st.expander("Weather sample locations"):
+        st.dataframe(pd.DataFrame([
+            {"Region": "Northwest", "Latitude": 30.90, "Longitude": 75.85},
+            {"Region": "North-central", "Latitude": 26.85, "Longitude": 80.95},
+            {"Region": "Central", "Latitude": 21.15, "Longitude": 79.09},
+            {"Region": "South-central", "Latitude": 17.39, "Longitude": 78.49},
+            {"Region": "Southern", "Latitude": 12.97, "Longitude": 77.59},
+        ]), hide_index=True, use_container_width=True)
 
 if load_clicked:
     st.session_state.pop("crop_data", None)
     st.session_state.pop("training_result", None)
     try:
         with st.spinner("Downloading FAOSTAT yield data…"):
-            yield_data = cached_yields(2)
+            yield_data = cached_yields(3)
         with st.spinner("Retrieving NASA POWER daily observations and aggregating by year. This can take several minutes…"):
-            weather_data = cached_weather(int(start_year), int(end_year), float(latitude), float(longitude))
+            weather_data = cached_weather(int(start_year), int(end_year))
         merged_data = cached_merge(yield_data, weather_data)
         st.session_state["crop_data"] = merged_data
-        st.session_state["loaded_settings"] = (int(start_year), int(end_year), float(latitude), float(longitude))
+        st.session_state["loaded_settings"] = (int(start_year), int(end_year), "india_multiregion_sample")
         st.success(f"Loaded {len(merged_data):,} matched crop-year records.")
     except Exception as exc:
         st.error(f"Data loading failed: {exc}")
@@ -153,7 +157,7 @@ with tab_climate:
         title=climate_labels[climate_metric],
     )
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("NASA POWER is point-based environmental data. The current study uses one coordinate series alongside national crop-yield records.")
+    st.caption("Weather charts show an equally weighted mean across five representative point samples. This is broader than a single point, but it is not a crop-area-weighted national average.")
 
 with tab_model:
     st.subheader("Chronological model comparison")
@@ -250,8 +254,9 @@ with tab_model:
                 "year": test_years,
                 "yield_geography": "India (national)",
                 "yield_unit": "tonnes/hectare",
-                "weather_latitude": float(latitude),
-                "weather_longitude": float(longitude),
+                "weather_source": "NASA POWER five-point India sample; equally weighted",
+                "weather_sample_locations": "Punjab; Uttar Pradesh; Maharashtra; Telangana; Karnataka",
+                "weather_spatial_aggregation": "unweighted mean across available point samples",
                 "actual_yield_t_ha": y_test,
                 "lstm_predicted_yield_t_ha": lstm_pred,
                 "ridge_predicted_yield_t_ha": ridge_pred,
@@ -283,7 +288,7 @@ with tab_model:
             st.success("Training and historical evaluation completed.")
         except Exception as exc:
             st.error(f"Training could not be completed: {exc}")
-            st.info("Try a longer NASA POWER period or a shorter input window. TensorFlow training may need more memory than a small hosting instance provides.")
+            st.info("Check that the selected period contains enough consecutive crop-yield and weather years. If the error persists, open Streamlit Cloud logs and share the full traceback.")
 
     result = st.session_state.get("training_result")
     if result:
@@ -354,4 +359,4 @@ with tab_data:
         file_name="india_crop_yield_nasa_power_annual.csv",
         mime="text/csv",
     )
-    st.caption("Sources: FAOSTAT Crops and livestock products; NASA POWER Daily Point API. The app fetches data live and caches successful responses.")
+    st.caption("Sources: FAOSTAT Crops and livestock products; NASA POWER Daily Point API. Five representative points are averaged equally for each year. The sample is not area-weighted and is not a substitute for state/district crop-weather data.")
