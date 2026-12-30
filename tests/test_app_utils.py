@@ -2,7 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app_utils import (\n    chronological_split, convert_yield_to_tonnes_per_ha, create_samples,\n    merge_yield_and_weather,\n)
+from app_utils import (
+    chronological_split,
+    convert_yield_to_tonnes_per_ha,
+    create_samples,
+    merge_yield_and_weather,
+)
 
 
 def sample_data():
