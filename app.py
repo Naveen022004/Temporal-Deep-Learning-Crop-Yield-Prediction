@@ -330,11 +330,15 @@ with tab_model:
             ),
             use_container_width=True,
         )
+        st.caption(
+            "The model is trained across all available crops; this export includes every crop in the held-out test split, "
+            "not only the crop selected in the sidebar."
+        )
         st.dataframe(result["predictions"], use_container_width=True, hide_index=True)
         st.download_button(
             "Download test predictions (CSV)",
             result["predictions"].to_csv(index=False).encode("utf-8"),
-            file_name=f"{selected_crop.lower()}_historical_test_predictions.csv",
+            file_name="india_all_crops_historical_test_predictions.csv",
             mime="text/csv",
         )
     else:
