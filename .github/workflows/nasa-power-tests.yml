@@ -2,7 +2,7 @@ name: NASA POWER data utility tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -20,6 +20,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip numpy pandas requests
-      - name: Run NASA POWER utility tests
-        run: python -m unittest discover -s tests -v
+        run: python -m pip install --upgrade pip numpy pandas requests pytest scikit-learn
+      - name: Compile Python files
+        run: python -m compileall -q app.py app_utils.py src tests
+      - name: Run all data utility tests
+        run: python -m pytest -q

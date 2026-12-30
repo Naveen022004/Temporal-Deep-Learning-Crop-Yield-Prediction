@@ -2,7 +2,7 @@
 
 An academic machine-learning project that explores **annual crop-yield prediction for India** by combining historical FAOSTAT yield records with environmental variables retrieved from NASA POWER. The main notebook trains an LSTM sequence model and compares it with a Ridge Regression baseline using a chronological train/test split.
 
-> **Project status:** Research/learning prototype. The repository contains the notebook, reusable Python helpers, and a live-data retrieval workflow. It does not currently contain committed raw datasets, trained model files, prediction outputs, or recorded evaluation results. Treat outputs as experimental, not as operational agricultural forecasts.
+> **Project status:** Research/learning prototype. The repository contains the research notebook, reusable Python helpers, and a Streamlit dashboard that retrieves public data and runs an experimental historical model comparison. It does not contain committed raw datasets, trained model files, prediction outputs, or precomputed evaluation results. Treat outputs as experimental, not as operational agricultural forecasts.
 
 ## Problem Statement
 
@@ -90,7 +90,8 @@ The notebook calculates the following metrics for both models on the chronologic
 - scikit-learn for scaling, Ridge Regression, and evaluation metrics
 - TensorFlow / Keras for the LSTM
 - Matplotlib for plotting
-- Jupyter Notebook / Google Colab for execution
+- Jupyter Notebook / Google Colab for the original research workflow
+- Streamlit and Plotly for the interactive dashboard
 
 Dependency ranges are listed in [requirements.txt](requirements.txt).
 
@@ -100,6 +101,9 @@ Dependency ranges are listed in [requirements.txt](requirements.txt).
 Temporal-Deep-Learning-Crop-Yield-Prediction/
 ├── Temporal_Crop_Yield_Prediction_Real_Data.ipynb  # Main end-to-end notebook
 ├── requirements.txt
+├── app.py                                           # Streamlit dashboard
+├── app_utils.py                                     # Dashboard data + sequence utilities
+├── runtime.txt                                      # Python 3.11 runtime for Streamlit Cloud
 ├── nasa_power_environment.py                       # Standalone NASA POWER downloader
 ├── src/
 │   ├── __init__.py
@@ -173,6 +177,57 @@ python nasa_power_environment.py
 
 It writes `nasa_power_environmental_data.csv` in the repository root. This standalone output is not automatically substituted into the notebook's end-to-end workflow.
 
+
+## Run the Streamlit Dashboard
+
+The repository now includes an interactive dashboard in `app.py`. It keeps the original notebook intact and provides:
+
+- **Yield explorer:** annual FAOSTAT yield trends for Wheat, Rice, and Maize.
+- **Climate explorer:** annual NASA POWER temperature, precipitation, humidity, and solar-radiation trends.
+- **Model evaluation:** train an LSTM and Ridge baseline on consecutive-year sequences, then compare them on a chronological historical test split.
+- **Data export:** download the matched annual dataset and held-out test predictions as CSV files.
+
+### Run locally
+
+Use Python 3.11 (the Streamlit deployment runtime is pinned in `runtime.txt`):
+
+```bash
+python -m venv .venv
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+macOS / Linux:
+
+```bash
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+On first use, choose a NASA POWER year range and select **Load / refresh real data** in the sidebar. Data retrieval can take several minutes because NASA POWER daily observations are requested year by year. Successful downloads are cached by Streamlit. Select **Train and evaluate models** in the Model evaluation tab to run training; the app does not retrain automatically on every page rerun.
+
+### Deploy on Streamlit Community Cloud
+
+1. Open [Streamlit Community Cloud](https://share.streamlit.io/).
+2. Create a new app and select this repository and the `main` branch after the dashboard changes are merged.
+3. Set the app entry point to `app.py`.
+4. Keep `requirements.txt` and `runtime.txt` in the repository root.
+
+A public deployment URL is not available until the app is deployed from the Streamlit Community Cloud account.
+
+### Important interpretation note
+
+The dashboard compares models on held-out historical years only. It does **not** generate a validated future-year forecast: no future environmental inputs are synthesized, and the national crop-yield series is paired with one point-based NASA POWER weather series. Results are experimental and must not be used as operational agricultural advice. The LSTM training step may also be resource-intensive on small free hosting instances.
+
 ## Run in Google Colab
 
 [Open the main notebook in Google Colab](https://colab.research.google.com/github/Naveen022004/Temporal-Deep-Learning-Crop-Yield-Prediction/blob/main/Temporal_Crop_Yield_Prediction_Real_Data.ipynb)
@@ -192,7 +247,7 @@ Then run the existing dependency-install cell and execute the remaining notebook
 - The number of annual samples is limited; the notebook stops if too few temporal samples are available.
 - The model is an exploratory baseline and has not been documented as externally validated or suitable for operational decisions.
 - Raw data, exact retrieval metadata, notebook execution outputs, and numerical model results are not committed.
-- A hosted web application, live forecasting service, and deployment URL are not documented.
+- The Streamlit dashboard is included in the repository, but a hosted deployment URL is not yet configured.
 
 ## Future Improvements
 
@@ -200,6 +255,7 @@ Then run the existing dependency-install cell and execute the remaining notebook
 - Evaluate geographically representative environmental data and finer spatial/seasonal yield records.
 - Add robust validation across years and regions, and compare against additional baselines.
 - Commit reproducible experiment summaries and genuine plots after validating the pipeline.
+- Deploy and monitor the Streamlit dashboard, then record its public URL once deployment succeeds.
 
 ## Author
 
