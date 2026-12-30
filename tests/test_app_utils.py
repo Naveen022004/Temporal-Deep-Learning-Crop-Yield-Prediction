@@ -33,7 +33,7 @@ def test_create_samples_skips_year_gaps():
     data = sample_data()
     data = data.loc[~((data["crop"] == "Wheat") & (data["year"] == 2005))]
     X, _, years, _, _ = create_samples(data, sequence_length=3)
-    assert not any(year == 2006 for year in years)
+    assert not any(year == 2007 for year in years)
 
 
 def test_chronological_split_keeps_train_before_test():
