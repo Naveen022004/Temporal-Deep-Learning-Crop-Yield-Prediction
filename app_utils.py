@@ -17,6 +17,29 @@ CROPS = ("Wheat", "Rice", "Maize")
 ENVIRONMENT_COLUMNS = ("T2M", "PRECTOTCORR", "RH2M", "ALLSKY_SFC_SW_DWN")
 
 
+def convert_yield_to_tonnes_per_ha(values, units) -> pd.Series:
+    """Convert supported FAOSTAT yield units to tonnes per hectare."""
+    raw = pd.to_numeric(pd.Series(values), errors="coerce").reset_index(drop=True)
+    unit_values = pd.Series(units).astype(str).str.lower().str.replace(
+        " ", "", regex=False
+    ).reset_index(drop=True)
+    unit_factors = {
+        "hg/ha": 10000.0,
+        "kg/ha": 1000.0,
+        "t/ha": 1.0,
+        "tonne/ha": 1.0,
+        "tonnes/ha": 1.0,
+        "ton/ha": 1.0,
+    }
+    factors = unit_values.map(unit_factors)
+    unsupported_units = sorted(unit_values.loc[factors.isna()].unique())
+    if unsupported_units:
+        raise ValueError(
+            "Unsupported FAOSTAT yield units: " + ", ".join(unsupported_units)
+        )
+    return raw / factors
+
+
 def load_faostat_yields() -> pd.DataFrame:
     """Download and normalize India's annual yields for the three study crops."""
     response = requests.get(FAOSTAT_URL, timeout=180)
@@ -51,25 +74,9 @@ def load_faostat_yields() -> pd.DataFrame:
     is_hg_ha = data["yield_unit"].astype(str).str.contains(
         "hg/ha", case=False, na=False
     )
-    unit_normalized = (
-        data["yield_unit"].astype(str).str.lower()
-        .str.replace(" ", "", regex=False)
-    )
-    unit_factors = {
-        "hg/ha": 10000.0,
-        "kg/ha": 1000.0,
-        "t/ha": 1.0,
-        "tonne/ha": 1.0,
-        "tonnes/ha": 1.0,
-        "ton/ha": 1.0,
-    }
-    factors = unit_normalized.map(unit_factors)
-    unsupported_units = sorted(unit_normalized.loc[factors.isna()].unique())
-    if unsupported_units:
-        raise ValueError(
-            "Unsupported FAOSTAT yield units: " + ", ".join(unsupported_units)
-        )
-    data["yield_tonnes_per_ha"] = data["yield_raw"] / factors
+    data["yield_tonnes_per_ha"] = convert_yield_to_tonnes_per_ha(
+        data["yield_raw"], data["yield_unit"]
+    ).to_numpy()
     data = data.replace([np.inf, -np.inf], np.nan).dropna(
         subset=["yield_tonnes_per_ha"]
     )
