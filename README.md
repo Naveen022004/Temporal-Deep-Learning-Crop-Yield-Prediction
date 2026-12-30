@@ -42,7 +42,7 @@ The main workflow is implemented in `Temporal_Crop_Yield_Prediction_Real_Data.ip
 
 1. Download and extract the FAOSTAT normalized production archive.
 2. Filter India records for Wheat, Rice, and Maize and retain yield observations.
-3. Convert FAOSTAT values labelled hg/ha to tonnes/ha; retain the source unit in the intermediate table.
+3. Normalize supported FAOSTAT units (`hg/ha`, `kg/ha`, and tonne-based units) to tonnes/ha; retain the original source unit.
 4. Request daily NASA POWER environmental variables for each year represented in the crop-yield data.
 5. Aggregate daily environmental observations to annual features and merge them with crop-yield records by year.
 6. Build chronological sequences separately for each crop. The notebook uses a **three-year input window** and predicts the yield for the following year. Sequences with non-consecutive years are skipped.
@@ -184,8 +184,8 @@ The repository now includes an interactive dashboard in `app.py`. It keeps the o
 
 - **Yield explorer:** annual FAOSTAT yield trends for Wheat, Rice, and Maize.
 - **Climate explorer:** annual NASA POWER temperature, precipitation, humidity, and solar-radiation trends.
-- **Model evaluation:** train an LSTM and Ridge baseline on consecutive-year sequences, then compare them on a chronological historical test split.
-- **Data export:** download the matched annual dataset and held-out test predictions as CSV files.
+- **Model evaluation:** train an LSTM and Ridge baseline on consecutive-year sequences, then compare them on a chronological historical test split. The score table includes MAE, RMSE, MAPE, mean prediction bias (prediction minus actual), and R², with a separate crop-level breakdown.
+- **Data export:** download the matched annual dataset and held-out test predictions as CSV files. Prediction exports include a stable sample ID, crop, target year, national yield geography, yield unit, and the NASA POWER weather-point coordinates used by the experiment.
 
 ### Run locally
 
@@ -243,7 +243,7 @@ Then run the existing dependency-install cell and execute the remaining notebook
 
 ## Limitations and Current Status
 
-- The dataset is national-level and combines crop yields with environmental data from a single fixed coordinate, which may not represent conditions across India.
+- The dataset is national-level and combines crop yields with environmental data from a single selected NASA POWER coordinate, which may not represent conditions across India. Exported yield geography is therefore labelled `India (national)` and the weather latitude/longitude are reported separately; the weather point must not be interpreted as the location of the yield observation.
 - The number of annual samples is limited; the notebook stops if too few temporal samples are available.
 - The model is an exploratory baseline and has not been documented as externally validated or suitable for operational decisions.
 - Raw data, exact retrieval metadata, notebook execution outputs, and numerical model results are not committed.
