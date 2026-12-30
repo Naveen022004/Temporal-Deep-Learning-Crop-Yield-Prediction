@@ -122,3 +122,46 @@ if __name__ == "__main__":
     data = download_environmental_data(2000, 2024)
     data.to_csv("nasa_power_environmental_data.csv", index=False)
     print(data.head())
+
+
+
+# Representative regional points used as an exploratory spatial sample.
+# They are not crop-specific locations and are not area-weighted.
+INDIA_WEATHER_SAMPLE = {
+    "Punjab": (30.90, 75.85),
+    "Uttar Pradesh": (26.85, 80.95),
+    "Maharashtra": (21.15, 79.09),
+    "Telangana": (17.39, 78.49),
+    "Karnataka": (12.97, 77.59),
+}
+
+
+def download_india_multiregion_environmental_data(start_year, end_year):
+    """Return annual weather features averaged equally across regional point samples.
+
+    At least three regional samples must be available. This is an exploratory
+    multi-region proxy, not an area-weighted national climate estimate.
+    """
+    regional_frames = []
+    for region, (latitude, longitude) in INDIA_WEATHER_SAMPLE.items():
+        try:
+            annual = download_environmental_data(
+                start_year, end_year, latitude=latitude, longitude=longitude
+            )
+            annual = annual.copy()
+            annual["weather_region"] = region
+            regional_frames.append(annual)
+        except (requests.RequestException, RuntimeError, ValueError) as error:
+            print(f"Skipping NASA POWER region {region}: {error}")
+
+    if len(regional_frames) < 3:
+        raise RuntimeError(
+            "NASA POWER data was available for fewer than three regional samples; "
+            "cannot build the multi-region weather index."
+        )
+
+    combined = pd.concat(regional_frames, ignore_index=True)
+    aggregated = combined.groupby("year", as_index=False)[PARAMETERS].mean()
+    coverage = combined.groupby("year")["weather_region"].nunique()
+    aggregated["weather_sample_count"] = aggregated["year"].map(coverage).astype(int)
+    return aggregated.sort_values("year").reset_index(drop=True)
