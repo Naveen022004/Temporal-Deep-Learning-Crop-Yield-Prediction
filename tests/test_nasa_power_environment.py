@@ -91,3 +91,34 @@ class NASAValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class MultiRegionAggregationTests(unittest.TestCase):
+    @patch("src.nasa_power_environment.download_environmental_data")
+    def test_multiregion_weather_is_equal_mean_and_reports_coverage(self, download):
+        from src.nasa_power_environment import (
+            INDIA_WEATHER_SAMPLE,
+            download_india_multiregion_environmental_data,
+        )
+        rows = []
+        for index, region in enumerate(INDIA_WEATHER_SAMPLE):
+            rows.append(pd.DataFrame({
+                "year": [2020],
+                "T2M": [20.0 + index],
+                "PRECTOTCORR": [100.0 + index],
+                "RH2M": [50.0 + index],
+                "ALLSKY_SFC_SW_DWN": [10.0 + index],
+            }))
+        download.side_effect = rows
+        result = download_india_multiregion_environmental_data(2020, 2020)
+        self.assertEqual(result.loc[0, "weather_sample_count"], 5)
+        self.assertAlmostEqual(result.loc[0, "T2M"], 22.0)
+        self.assertAlmostEqual(result.loc[0, "PRECTOTCORR"], 102.0)
+
+    @patch("src.nasa_power_environment.download_environmental_data")
+    def test_multiregion_requires_three_available_points(self, download):
+        from src.nasa_power_environment import download_india_multiregion_environmental_data
+        download.side_effect = RuntimeError("unavailable")
+        with self.assertRaisesRegex(RuntimeError, "fewer than three"):
+            download_india_multiregion_environmental_data(2020, 2020)
