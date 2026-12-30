@@ -221,22 +221,61 @@ with tab_model:
                 ridge_pred = ridge.predict(X_test.reshape(len(X_test), -1))
 
             def metrics(actual, predicted):
+                actual = np.asarray(actual, dtype=float)
+                predicted = np.asarray(predicted, dtype=float)
+                nonzero = np.abs(actual) > 1e-8
                 return {
                     "MAE (t/ha)": mean_absolute_error(actual, predicted),
                     "RMSE (t/ha)": np.sqrt(mean_squared_error(actual, predicted)),
+                    "MAPE (%)": (
+                        float(np.mean(np.abs((actual[nonzero] - predicted[nonzero]) / actual[nonzero])) * 100)
+                        if nonzero.any() else float("nan")
+                    ),
+                    "Mean bias (t/ha)": float(np.mean(predicted - actual)),
                     "R²": r2_score(actual, predicted) if len(actual) > 1 else float("nan"),
                 }
+
             scores = pd.DataFrame(
                 {"LSTM": metrics(y_test, lstm_pred), "Ridge": metrics(y_test, ridge_pred)}
             ).T
+            test_crop_names = np.asarray(crop_names, dtype=object)[crop_ids[test_mask]]
+            test_years = target_years[test_mask]
             predictions = pd.DataFrame({
-                "year": target_years[test_mask],
+                "sample_id": [
+                    f"IND-{crop.upper()}-{year}"
+                    for crop, year in zip(test_crop_names, test_years)
+                ],
+                "crop": test_crop_names,
+                "year": test_years,
+                "yield_geography": "India (national)",
+                "yield_unit": "tonnes/hectare",
+                "weather_latitude": float(latitude),
+                "weather_longitude": float(longitude),
                 "actual_yield_t_ha": y_test,
                 "lstm_predicted_yield_t_ha": lstm_pred,
                 "ridge_predicted_yield_t_ha": ridge_pred,
-            }).sort_values("year")
+            }).sort_values(["crop", "year"]).reset_index(drop=True)
+
+            per_crop_rows = []
+            for crop_name, crop_predictions in predictions.groupby("crop", sort=True):
+                for model_name, prediction_column in (
+                    ("LSTM", "lstm_predicted_yield_t_ha"),
+                    ("Ridge", "ridge_predicted_yield_t_ha"),
+                ):
+                    crop_scores = metrics(
+                        crop_predictions["actual_yield_t_ha"],
+                        crop_predictions[prediction_column],
+                    )
+                    per_crop_rows.append({
+                        "Crop": crop_name,
+                        "Model": model_name,
+                        "Test samples": len(crop_predictions),
+                        **crop_scores,
+                    })
+            per_crop_scores = pd.DataFrame(per_crop_rows)
             st.session_state["training_result"] = {
                 "scores": scores, "predictions": predictions,
+                "per_crop_scores": per_crop_scores,
                 "train_count": int(train_mask.sum()), "test_count": int(test_mask.sum()),
                 "sequence_length": sequence_length,
             }
@@ -252,15 +291,46 @@ with tab_model:
             f"Input window: {result['sequence_length']} years"
         )
         st.dataframe(result["scores"].style.format("{:.4f}"), use_container_width=True)
+        st.caption(
+            "Mean bias is prediction minus actual: negative values indicate underprediction. "
+            "MAPE is shown as a percentage. Metrics describe this historical test split only."
+        )
+        st.subheader("Per-crop test diagnostics")
+        st.dataframe(
+            result["per_crop_scores"].style.format({
+                "MAE (t/ha)": "{:.3f}", "RMSE (t/ha)": "{:.3f}",
+                "MAPE (%)": "{:.2f}", "Mean bias (t/ha)": "{:+.3f}", "R²": "{:.3f}",
+            }),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.subheader("Actual vs predicted yield by crop")
+        comparison = result["predictions"].melt(
+            id_vars=["sample_id", "crop", "year"],
+            value_vars=[
+                "actual_yield_t_ha",
+                "lstm_predicted_yield_t_ha",
+                "ridge_predicted_yield_t_ha",
+            ],
+            var_name="series",
+            value_name="yield_t_ha",
+        )
+        comparison["series"] = comparison["series"].map({
+            "actual_yield_t_ha": "Actual",
+            "lstm_predicted_yield_t_ha": "LSTM",
+            "ridge_predicted_yield_t_ha": "Ridge",
+        })
         st.plotly_chart(
             px.line(
-                result["predictions"], x="year",
-                y=["actual_yield_t_ha", "lstm_predicted_yield_t_ha", "ridge_predicted_yield_t_ha"],
-                markers=True, title="Held-out historical test predictions",
-                labels={"value": "Yield (tonnes/hectare)", "year": "Target year", "variable": "Series"},
+                comparison, x="year", y="yield_t_ha", color="series",
+                facet_col="crop", markers=True,
+                title="Held-out historical test predictions by crop",
+                labels={"yield_t_ha": "Yield (tonnes/hectare)", "year": "Target year"},
+                hover_data=["sample_id"],
             ),
             use_container_width=True,
         )
+        st.dataframe(result["predictions"], use_container_width=True, hide_index=True)
         st.download_button(
             "Download test predictions (CSV)",
             result["predictions"].to_csv(index=False).encode("utf-8"),
