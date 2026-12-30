@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app_utils import chronological_split, create_samples, merge_yield_and_weather
+from app_utils import (\n    chronological_split, convert_yield_to_tonnes_per_ha, create_samples,\n    merge_yield_and_weather,\n)
 
 
 def sample_data():
@@ -49,3 +49,17 @@ def test_merge_requires_weather_columns():
     yields = sample_data()[["year", "crop", "yield_tonnes_per_ha"]]
     with pytest.raises(ValueError, match="NASA POWER data is missing"):
         merge_yield_and_weather(yields, pd.DataFrame({"year": [2000]}))
+
+
+
+def test_yield_units_are_converted_to_tonnes_per_hectare():
+    converted = convert_yield_to_tonnes_per_ha(
+        [38117, 3811.7, 3.8117, 3.8117],
+        ["hg/ha", "kg/ha", "t/ha", "tonnes/ha"],
+    )
+    np.testing.assert_allclose(converted.to_numpy(), [3.8117] * 4)
+
+
+def test_unknown_yield_unit_fails_instead_of_being_mislabeled():
+    with pytest.raises(ValueError, match="Unsupported FAOSTAT yield units"):
+        convert_yield_to_tonnes_per_ha([3811.7], ["unknown unit"])
