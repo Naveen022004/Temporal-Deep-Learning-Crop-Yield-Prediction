@@ -32,8 +32,9 @@ def test_create_samples_uses_consecutive_years_and_crop_features():
 def test_create_samples_skips_year_gaps():
     data = sample_data()
     data = data.loc[~((data["crop"] == "Wheat") & (data["year"] == 2005))]
-    X, _, years, _, _ = create_samples(data, sequence_length=3)
-    assert not any(year == 2007 for year in years)
+    X, _, years, crop_ids, crops = create_samples(data, sequence_length=3)
+    wheat_id = crops.index("Wheat")
+    assert not any((year == 2007) and (crop_id == wheat_id) for year, crop_id in zip(years, crop_ids))
 
 
 def test_chronological_split_keeps_train_before_test():
