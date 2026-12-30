@@ -51,9 +51,25 @@ def load_faostat_yields() -> pd.DataFrame:
     is_hg_ha = data["yield_unit"].astype(str).str.contains(
         "hg/ha", case=False, na=False
     )
-    data["yield_tonnes_per_ha"] = np.where(
-        is_hg_ha, data["yield_raw"] / 10000.0, data["yield_raw"]
+    unit_normalized = (
+        data["yield_unit"].astype(str).str.lower()
+        .str.replace(" ", "", regex=False)
     )
+    unit_factors = {
+        "hg/ha": 10000.0,
+        "kg/ha": 1000.0,
+        "t/ha": 1.0,
+        "tonne/ha": 1.0,
+        "tonnes/ha": 1.0,
+        "ton/ha": 1.0,
+    }
+    factors = unit_normalized.map(unit_factors)
+    unsupported_units = sorted(unit_normalized.loc[factors.isna()].unique())
+    if unsupported_units:
+        raise ValueError(
+            "Unsupported FAOSTAT yield units: " + ", ".join(unsupported_units)
+        )
+    data["yield_tonnes_per_ha"] = data["yield_raw"] / factors
     data = data.replace([np.inf, -np.inf], np.nan).dropna(
         subset=["yield_tonnes_per_ha"]
     )
