@@ -52,7 +52,8 @@ st.markdown(
 )
 
 @st.cache_data(show_spinner=False, ttl=24 * 60 * 60)
-def cached_yields():
+def cached_yields(data_version: int = 2):
+    # Bump this cache key when yield normalization logic changes.
     return load_faostat_yields()
 
 @st.cache_data(show_spinner=False, ttl=7 * 24 * 60 * 60)
@@ -81,7 +82,7 @@ if load_clicked:
     st.session_state.pop("training_result", None)
     try:
         with st.spinner("Downloading FAOSTAT yield data…"):
-            yield_data = cached_yields()
+            yield_data = cached_yields(2)
         with st.spinner("Retrieving NASA POWER daily observations and aggregating by year. This can take several minutes…"):
             weather_data = cached_weather(int(start_year), int(end_year), float(latitude), float(longitude))
         merged_data = cached_merge(yield_data, weather_data)
