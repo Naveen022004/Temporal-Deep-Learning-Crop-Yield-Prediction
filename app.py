@@ -19,7 +19,7 @@ from app_utils import (
     load_faostat_yields,
     merge_yield_and_weather,
 )
-from src.nasa_power_environment import download_environmental_data
+from src.nasa_power_environment import download_india_multiregion_environmental_data
 
 st.set_page_config(
     page_title="Crop Yield Intelligence",
