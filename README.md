@@ -23,14 +23,14 @@ The notebook retrieves data at runtime rather than reading a committed dataset.
 | Source | Data used | How it is used |
 | --- | --- | --- |
 | [FAOSTAT – Crops and livestock products](https://www.fao.org/faostat/en/#data/QCL) | India crop-yield records for Wheat, Rice, and Maize | Filters the normalized production CSV to India and yield elements; converts values labelled hg/ha to tonnes/ha |
-| [NASA POWER](https://power.larc.nasa.gov/) | Daily point data for T2M, PRECTOTCORR, RH2M, and ALLSKY_SFC_SW_DWN | Requests data from the NASA POWER daily point API at latitude 22.9734, longitude 78.6569, then aggregates it by year |
+| [NASA POWER](https://power.larc.nasa.gov/) | Daily point data for T2M, PRECTOTCORR, RH2M, and ALLSKY_SFC_SW_DWN | Requests data from the NASA POWER daily point API at latitude 22.9734, longitude 78.6569, then aggregates each point by year and averages five regional point samples equally |
 
 **Important provenance details**
 
 - The notebook downloads the FAOSTAT normalized production archive from the FAO bulk-download endpoint: `https://bulks-faostat.fao.org/production/Production_Crops_Livestock_E_All_Data_(Normalized).zip`.
 - NASA POWER requests use the `AG` community and the daily point endpoint: `https://power.larc.nasa.gov/api/temporal/daily/point`.
 - Annual NASA POWER features are calculated as the mean of daily T2M, mean of daily RH2M, sum of daily PRECTOTCORR, and mean of daily ALLSKY_SFC_SW_DWN.
-- The current notebook uses one fixed coordinate pair for the environmental series. It does **not** use district-specific or crop-field-specific weather observations.
+- The dashboard now samples five representative regional coordinates (Punjab, Uttar Pradesh, Maharashtra, Telangana, and Karnataka), aggregates each point to annual values, and takes an unweighted mean across available points. This is an exploratory multi-region weather proxy: it is **not** area-weighted, crop-specific, or a validated national climate estimate. The original notebook still documents its own fixed-coordinate experiment and must not be confused with the dashboard's multi-region pipeline.
 - Exact download timestamps, source file version, query response archive, and a fixed study-period statement are not recorded in the repository. The year range is derived at runtime from the available FAOSTAT records.
 - The repository's `data/raw/` and `data/processed/` directories contain only `.gitkeep` placeholders. No raw data files are committed.
 
@@ -185,7 +185,7 @@ The repository now includes an interactive dashboard in `app.py`. It keeps the o
 - **Yield explorer:** annual FAOSTAT yield trends for Wheat, Rice, and Maize.
 - **Climate explorer:** annual NASA POWER temperature, precipitation, humidity, and solar-radiation trends.
 - **Model evaluation:** train an LSTM and Ridge baseline on consecutive-year sequences, then compare them on a chronological historical test split. The score table includes MAE, RMSE, MAPE, mean prediction bias (prediction minus actual), and R², with a separate crop-level breakdown.
-- **Data export:** download the matched annual dataset and held-out test predictions as CSV files. Prediction exports include a stable sample ID, crop, target year, national yield geography, yield unit, and the NASA POWER weather-point coordinates used by the experiment.
+- **Data export:** download the matched annual dataset and held-out test predictions as CSV files. Prediction exports include a stable sample ID, crop, target year, national yield geography, yield unit, and the NASA POWER sample regions and the equal-weight aggregation method used by the dashboard.
 
 ### Run locally
 
@@ -226,7 +226,7 @@ A public deployment URL is not available until the app is deployed from the Stre
 
 ### Important interpretation note
 
-The dashboard compares models on held-out historical years only. It does **not** generate a validated future-year forecast: no future environmental inputs are synthesized, and the national crop-yield series is paired with one point-based NASA POWER weather series. Results are experimental and must not be used as operational agricultural advice. The LSTM training step may also be resource-intensive on small free hosting instances.
+The dashboard compares models on held-out historical years only. It does **not** generate a validated future-year forecast: no future environmental inputs are synthesized, and the national crop-yield series is paired with a five-point NASA POWER weather sample that is not area-weighted or crop-specific. Results are experimental and must not be used as operational agricultural advice. The LSTM training step may also be resource-intensive on small free hosting instances.
 
 ## Run in Google Colab
 
@@ -243,7 +243,7 @@ Then run the existing dependency-install cell and execute the remaining notebook
 
 ## Limitations and Current Status
 
-- The dataset is national-level and combines crop yields with environmental data from a single selected NASA POWER coordinate, which may not represent conditions across India. Exported yield geography is therefore labelled `India (national)` and the weather latitude/longitude are reported separately; the weather point must not be interpreted as the location of the yield observation.
+- The dataset is national-level and combines crop yields with environmental data from a single selected NASA POWER coordinate, which may not represent conditions across India. Exported yield geography is therefore labelled `India (national)` and the weather sample regions and spatial aggregation method are reported separately; the weather point must not be interpreted as the location of the yield observation.
 - The number of annual samples is limited; the notebook stops if too few temporal samples are available.
 - The model is an exploratory baseline and has not been documented as externally validated or suitable for operational decisions.
 - Raw data, exact retrieval metadata, notebook execution outputs, and numerical model results are not committed.
@@ -252,7 +252,7 @@ Then run the existing dependency-install cell and execute the remaining notebook
 ## Future Improvements
 
 - Preserve raw downloads and record data versions, retrieval dates, units, and API parameters.
-- Evaluate geographically representative environmental data and finer spatial/seasonal yield records.
+- Replace the exploratory five-point weather proxy with state/district-level crop yields and crop-area-weighted weather aggregates when compatible public data are available.
 - Add robust validation across years and regions, and compare against additional baselines.
 - Commit reproducible experiment summaries and genuine plots after validating the pipeline.
 - Deploy and monitor the Streamlit dashboard, then record its public URL once deployment succeeds.
