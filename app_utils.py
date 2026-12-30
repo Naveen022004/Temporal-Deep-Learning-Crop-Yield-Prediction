@@ -71,9 +71,6 @@ def load_faostat_yields() -> pd.DataFrame:
     data["yield_raw"] = pd.to_numeric(data["yield_raw"], errors="coerce")
     data = data.dropna(subset=["year", "yield_raw", "yield_unit"])
     data["year"] = data["year"].astype(int)
-    is_hg_ha = data["yield_unit"].astype(str).str.contains(
-        "hg/ha", case=False, na=False
-    )
     data["yield_tonnes_per_ha"] = convert_yield_to_tonnes_per_ha(
         data["yield_raw"], data["yield_unit"]
     ).to_numpy()
